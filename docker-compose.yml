@@ -1,0 +1,51 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: tx-scanner-clickhouse
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native interface
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-tx_scanner}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks:
+      - scanner-network
+
+  tx-scanner:
+    build: .
+    container_name: tx-scanner
+    ports:
+      - "${API_PORT:-8080}:8080"
+    environment:
+      - RPC_URL=${RPC_URL}
+      - RPC_TIMEOUT=${RPC_TIMEOUT:-30s}
+      - CLICKHOUSE_HOST=clickhouse
+      - CLICKHOUSE_PORT=9000
+      - CLICKHOUSE_DATABASE=${CLICKHOUSE_DATABASE:-tx_scanner}
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-default}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-}
+      - START_BLOCK=${START_BLOCK:-1}
+      - CONCURRENT_WORKERS=${CONCURRENT_WORKERS:-10}
+      - BATCH_SIZE=${BATCH_SIZE:-50}
+      - SCAN_INTERVAL=${SCAN_INTERVAL:-5s}
+      - API_PORT=8080
+      - API_HOST=0.0.0.0
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    depends_on:
+      - clickhouse
+    restart: unless-stopped
+    networks:
+      - scanner-network
+
+volumes:
+  clickhouse-data:
+
+networks:
+  scanner-network:
+    driver: bridge
